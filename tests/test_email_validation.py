@@ -66,6 +66,17 @@ class EmailValidationTests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(errors)
 
+    def test_professor_payload_and_empty_subject(self):
+        self.email["to"] = self.email.pop("recipient")
+        self.email["from"] = self.email.pop("sender")
+        self.email["subject"] = ""
+
+        result, errors = validate_email(self.email, self.now)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(result["recipient"], "bob@example.com")
+        self.assertEqual(result["sender"], "alice@example.com")
+        self.assertEqual(result["subject"], "")
 
 if __name__ == "__main__":
     unittest.main()

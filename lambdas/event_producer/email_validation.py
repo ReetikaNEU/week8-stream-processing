@@ -5,7 +5,6 @@ REQUIRED_FIELDS = (
     "message_id",
     "sender",
     "recipient",
-    "subject",
     "date",
 )
 
@@ -15,12 +14,23 @@ def validate_email(payload, now=None):
     if not isinstance(payload, dict):
         return None, ["Email must be a JSON object"]
 
+    payload = dict(payload)
+
+    if "sender" not in payload:
+        payload["sender"] = payload.get("from")
+
+    if "recipient" not in payload:
+        payload["recipient"] = payload.get("to")
+
     errors = []
 
     for field in REQUIRED_FIELDS:
         value = payload.get(field)
         if not isinstance(value, str) or not value.strip():
             errors.append(f"Missing or invalid {field}")
+
+    if not isinstance(payload.get("subject"), str):
+        errors.append("Missing or invalid subject")
 
     if errors:
         return None, errors

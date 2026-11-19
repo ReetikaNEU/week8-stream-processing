@@ -180,6 +180,45 @@ class EmailReaderApiTests(unittest.TestCase):
             "Mailbox temporarily unavailable",
         )
 
+    def test_message_viewer_fetches_s3_body(self):
+        from io import BytesIO
+
+        self.event["pathParameters"]["message_id"] = "m-big"
+
+        with (
+            patch.object(
+                reader,
+                "get_message",
+                return_value={
+                    "message_id": "m-big",
+                    "subject": "Large email",
+                    "body": "",
+                    "body_s3_key": "email-bodies/test-key",
+                },
+            ),
+            patch.dict(
+                os.environ,
+                {"EMAIL_BODY_BUCKET": "test-email-bucket"},
+            ),
+            patch("boto3.client") as s3_factory,
+        ):
+            s3_factory.return_value.get_object.return_value = {
+                "Body": BytesIO(b"Full original email body")
+            }
+
+            status, payload = self.invoke()
+
+            self.assertEqual(status, 200)
+            self.assertEqual(
+                payload["message"]["body"],
+                "Full original email body",
+            )
+
+            s3_factory.return_value.get_object.assert_called_once_with(
+                Bucket="test-email-bucket",
+                Key="email-bodies/test-key",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

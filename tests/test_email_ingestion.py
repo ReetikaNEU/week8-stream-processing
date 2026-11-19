@@ -158,6 +158,50 @@ class EmailIngestionTests(unittest.TestCase):
                 record["ingested_at"],
                 record["replay_received_at"]
             )
+    def test_oversized_email_body_goes_to_s3(self):
+        self.email["body"] = "X" * 310_000
+
+        event = {
+            "path": "/emails",
+            "body": json.dumps(self.email),
+        }
+
+        with (
+            patch.dict(
+                os.environ,
+                {"EMAIL_BODY_BUCKET": "test-email-bucket"}
+            ),
+            patch.object(producer, "kinesis_client") as mock_stream,
+            patch("handler.boto3.resource"),
+            patch("email_ingest.boto3.client") as s3_factory,
+        ):
+            response = producer.lambda_handler(event, None)
+
+            self.assertEqual(response["statusCode"], 202)
+
+            upload = (
+                s3_factory.return_value.put_object
+                .call_args.kwargs
+            )
+
+            self.assertEqual(
+                upload["Bucket"],
+                "test-email-bucket"
+            )
+
+            self.assertEqual(
+                upload["Body"],
+                self.email["body"].encode("utf-8")
+            )
+
+            record = json.loads(
+                mock_stream.put_record.call_args.kwargs["Data"]
+            )
+
+            self.assertEqual(record["body"], "")
+            self.assertTrue(
+                record["body_s3_key"].startswith("email-bodies/")
+            )
 
 if __name__ == "__main__":
     unittest.main()

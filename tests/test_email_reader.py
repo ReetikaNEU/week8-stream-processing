@@ -229,6 +229,40 @@ class EmailReaderTests(unittest.TestCase):
             ConsistentRead=True,
         )
 
+    def test_keyword_search_in_s3_body(self):
+        large_email = dict(self.meeting)
+        large_email["subject"] = "Unrelated topic"
+        large_email["body"] = ""
+        large_email["body_s3_key"] = "email-bodies/test-key"
+
+        self.table.query.return_value = {
+            "Items": [large_email]
+        }
+
+        loaded_keys = []
+
+        def load_body(key):
+            loaded_keys.append(key)
+            return "Please review the INVOICE today"
+
+        result = list_messages(
+            self.table,
+            "bob@example.com",
+            folder="ALL",
+            keyword="invoice",
+            body_loader=load_body,
+        )
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["message_id"], "m2")
+        self.assertEqual(
+            result[0]["body"],
+            "Please review the INVOICE today",
+        )
+        self.assertEqual(
+            loaded_keys,
+            ["email-bodies/test-key"],
+        )
 
 if __name__ == "__main__":
     unittest.main()

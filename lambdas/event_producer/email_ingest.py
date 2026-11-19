@@ -1,3 +1,6 @@
+import boto3
+import hashlib
+import os
 from datetime import datetime, timezone
 import json
 from botocore.exceptions import ClientError
@@ -81,6 +84,34 @@ def handle_email(event, kinesis_client, stream_name,
             "error": "Recipient exceeds partition-key limit"
         })
 
+    body_bytes = email.get("body", "").encode("utf-8")
+
+    if len(body_bytes) > 300_000:
+        bucket = os.getenv("EMAIL_BODY_BUCKET")
+
+        if not bucket:
+            return response(503, {
+                "error": "Email body storage is not configured"
+            })
+
+        body_hash = hashlib.sha256(body_bytes).hexdigest()
+        body_key = f"email-bodies/{body_hash}"
+
+        try:
+            boto3.client("s3").put_object(
+                Bucket=bucket,
+                Key=body_key,
+                Body=body_bytes,
+                ContentType="text/plain; charset=utf-8",
+            )
+        except ClientError:
+            return response(503, {
+                "error": "Failed to store oversized email body"
+            })
+
+        email["body"] = ""
+        email["body_s3_key"] = body_key
+
     record = {
         "record_type": "email",
         "message_id": email["message_id"],
@@ -93,6 +124,9 @@ def handle_email(event, kinesis_client, stream_name,
         "replay_received_at": email["replay_received_at"],
         "ingested_at": email["ingested_at"],
     }
+
+    if email.get("body_s3_key"):
+        record["body_s3_key"] = email["body_s3_key"]
 
     try:
         kinesis_client.put_record(

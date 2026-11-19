@@ -17,6 +17,19 @@ mailbox_table = boto3.resource("dynamodb").Table(
     os.environ["EMAIL_MAILBOX_TABLE"]
 )
 
+def load_body_from_s3(key):
+    bucket = os.getenv("EMAIL_BODY_BUCKET")
+
+    if not bucket:
+        raise RuntimeError("Email body storage is not configured")
+
+    result = boto3.client("s3").get_object(
+        Bucket=bucket,
+        Key=key,
+    )
+
+    return result["Body"].read().decode("utf-8")
+
 
 def json_default(value):
     if isinstance(value, Decimal):
@@ -65,6 +78,12 @@ def lambda_handler(event, context):
             if message is None:
                 return response(404, {"error": "Message not found"})
 
+            if message.get("body_s3_key"):
+                message = dict(message)
+                message["body"] = load_body_from_s3(
+                    message["body_s3_key"]
+                )
+
             return response(200, {"message": message})
 
         # List inbox, folder, or keyword/date search.
@@ -87,6 +106,7 @@ def lambda_handler(event, context):
             end=end,
             limit=limit,
             descending=descending,
+            body_loader=load_body_from_s3,
         )
 
         return response(200, {
@@ -99,8 +119,8 @@ def lambda_handler(event, context):
     except (ValueError, TypeError) as exc:
         return response(400, {"error": str(exc)})
 
-    except ClientError:
-        logger.exception("Mailbox DynamoDB operation failed")
+    except (ClientError, RuntimeError):
+        logger.exception("Mailbox storage operation failed")
         return response(
             503,
             {"error": "Mailbox temporarily unavailable"},

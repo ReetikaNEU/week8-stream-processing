@@ -74,6 +74,7 @@ def list_messages(
     end=None,
     limit=1000,
     descending=True,
+    body_loader=None,
 ):
     if not recipient or "@" not in recipient:
         raise ValueError("Invalid recipient")
@@ -113,6 +114,12 @@ def list_messages(
         for item in result.get("Items", []):
             if not _folder_matches(item, folder):
                 continue
+
+            if item.get("body_s3_key") and body_loader:
+                item = dict(item)
+                item["body"] = body_loader(
+                    item["body_s3_key"]
+                )
 
             if search:
                 searchable = (

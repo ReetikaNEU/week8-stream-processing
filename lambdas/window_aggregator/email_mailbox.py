@@ -47,6 +47,9 @@ def save_email(email, table, folder="INBOX", processed_at=None):
         "folder": folder,
     }
 
+    if email.get("body_s3_key"):
+        item["body_s3_key"] = email["body_s3_key"]
+
     try:
         table.put_item(
             Item=item,

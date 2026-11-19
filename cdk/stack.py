@@ -41,6 +41,7 @@ from aws_cdk import (
     aws_lambda_event_sources as lambda_events,
     aws_dynamodb as dynamodb,
     aws_sqs as sqs,
+    aws_s3 as s3,
     aws_apigateway as apigw,
     aws_cloudwatch as cw,
     aws_cloudwatch_actions as cw_actions,
@@ -66,6 +67,17 @@ class StreamProcessingStack(cdk.Stack):
             # Without this line, "cdk destroy" leaves the stream running (and billing by the
             # shard-hour) and the next deploy fails on the fixed stream name.
             removal_policy=cdk.RemovalPolicy.DESTROY,
+        )
+
+        # Store oversized email bodies outside DynamoDB.
+        email_body_bucket = s3.Bucket(
+            self,
+            "EmailBodyBucket",
+            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
+            encryption=s3.BucketEncryption.S3_MANAGED,
+            enforce_ssl=True,
+            removal_policy=cdk.RemovalPolicy.DESTROY,
+            auto_delete_objects=True,
         )
 
         # -- DynamoDB: window aggregates (the "happy path" sink) -------------
@@ -200,6 +212,7 @@ class StreamProcessingStack(cdk.Stack):
             "WINDOW_SIZE_SECONDS":  "60",     # tumbling window size
             "GRACE_PERIOD_SECONDS": "30",     # how long after window_end before "closed"
             "LOG_LEVEL":            "INFO",
+            "EMAIL_BODY_BUCKET": email_body_bucket.bucket_name,
         }
 
         # -- Lambda: EventProducer --------------------------------------------
@@ -217,6 +230,7 @@ class StreamProcessingStack(cdk.Stack):
         )
         clickstream.grant_write(producer_fn)
         quarantine_table.grant_write_data(producer_fn)
+        email_body_bucket.grant_put(producer_fn)
 
         # -- Lambda: WindowAggregator -----------------------------------------
         # Triggered by Kinesis. Batch window of 10s OR 100 records, whichever
@@ -295,6 +309,7 @@ class StreamProcessingStack(cdk.Stack):
         )
 
         mailbox_table.grant_read_data(reader_fn)
+        email_body_bucket.grant_read(reader_fn)
 
         # -- API Gateway ----------------------------------------------------
         api = apigw.RestApi(

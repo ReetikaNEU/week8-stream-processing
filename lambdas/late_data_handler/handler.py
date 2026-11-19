@@ -170,6 +170,9 @@ def _process_late_email(late):
         ),
     }
 
+    if email.get("body_s3_key"):
+        item["body_s3_key"] = email["body_s3_key"]
+
     try:
         mailbox_table.put_item(
             Item=item,

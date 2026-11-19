@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json
 from botocore.exceptions import ClientError
 from email_validation import validate_email
@@ -37,10 +38,43 @@ def handle_email(event, kinesis_client, stream_name,
     except (ValueError, TypeError):
         return reject(["Invalid JSON"], "Invalid JSON")
 
-    email, errors = validate_email(body)
+    actual_now = datetime.now(timezone.utc)
+
+    headers = {
+        str(key).lower(): value
+        for key, value in (event.get("headers") or {}).items()
+    }
+
+    received_value = headers.get("x-received-at")
+    simulated_now = actual_now
+
+    if received_value is not None:
+        try:
+            simulated_now = datetime.fromisoformat(
+                received_value.replace("Z", "+00:00")
+            )
+
+            if (
+                simulated_now.tzinfo is None
+                or simulated_now.utcoffset() is None
+            ):
+                raise ValueError("Timezone required")
+
+            simulated_now = simulated_now.astimezone(timezone.utc)
+
+        except (ValueError, AttributeError):
+            return reject(
+                ["Invalid X-Received-At"],
+                "Email validation failed"
+            )
+
+    email, errors = validate_email(body, now=simulated_now)
 
     if errors:
         return reject(errors, "Email validation failed")
+
+    email["ingested_at"] = actual_now.isoformat()
+    email["replay_received_at"] = simulated_now.isoformat()
 
     if len(email["recipient"].encode("utf-8")) > 256:
         return response(400, {
@@ -56,6 +90,7 @@ def handle_email(event, kinesis_client, stream_name,
         "body": email.get("body", ""),
         "date": email["date"],
         "event_time": email["event_time"],
+        "replay_received_at": email["replay_received_at"],
         "ingested_at": email["ingested_at"],
     }
 

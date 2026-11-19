@@ -97,5 +97,67 @@ class EmailIngestionTests(unittest.TestCase):
             self.assertTrue(item["reasons"])
 
 
+    def test_replay_rejects_future_sender_clock(self):
+        self.email["date"] = "2026-11-10T14:00:00+00:00"
+
+        event = {
+            "path": "/emails",
+            "headers": {
+                "X-Received-At": "2026-11-10T12:00:00Z"
+            },
+            "body": json.dumps(self.email),
+        }
+
+        with (
+            patch.object(producer, "kinesis_client") as mock,
+            patch("handler.boto3.resource") as resource,
+        ):
+            response = producer.lambda_handler(event, None)
+
+            self.assertEqual(response["statusCode"], 400)
+            mock.put_record.assert_not_called()
+
+            table = resource.return_value.Table.return_value
+            table.put_item.assert_called_once()
+
+    def test_replay_accepts_valid_simulated_date(self):
+        self.email["date"] = "2026-11-10T12:00:00+00:00"
+
+        event = {
+            "path": "/emails",
+            "headers": {
+                "X-Received-At": "2026-11-10T12:00:05Z"
+            },
+            "body": json.dumps(self.email),
+        }
+
+        with (
+            patch.object(producer, "kinesis_client") as mock,
+            patch("handler.boto3.resource") as resource,
+        ):
+            response = producer.lambda_handler(event, None)
+
+            self.assertEqual(response["statusCode"], 202)
+            mock.put_record.assert_called_once()
+
+            record = json.loads(
+                mock.put_record.call_args.kwargs["Data"]
+            )
+
+            self.assertEqual(
+                record["replay_received_at"],
+                "2026-11-10T12:00:05+00:00"
+            )
+
+            self.assertEqual(
+                record["event_time"],
+                "2026-11-10T12:00:00+00:00"
+            )
+
+            self.assertNotEqual(
+                record["ingested_at"],
+                record["replay_received_at"]
+            )
+
 if __name__ == "__main__":
     unittest.main()

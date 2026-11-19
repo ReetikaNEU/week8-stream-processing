@@ -216,12 +216,37 @@ def _decode_record(record: dict) -> dict:
 
     # Defense in depth against a bad clock: an event cannot honestly claim to have
     # happened after the moment Kinesis received it.
-    arrival = record["kinesis"].get("approximateArrivalTimestamp")
-    if arrival is not None:
-        arrived_at = datetime.fromtimestamp(float(arrival), tz=timezone.utc)
-        if event_time > arrived_at + timedelta(seconds=MAX_FUTURE_SKEW_SECONDS):
-            raise BadRecord(f"event_time {event_time.isoformat()} is more than "
-                            f"{MAX_FUTURE_SKEW_SECONDS}s after the record arrived")
+
+    if (
+        payload.get("record_type") == "email"
+        and "replay_received_at" in payload
+    ):
+        arrived_at = _parse_event_time(
+            payload["replay_received_at"]
+        )
+    else:
+        arrival = record["kinesis"].get(
+            "approximateArrivalTimestamp"
+        )
+
+        arrived_at = (
+            datetime.fromtimestamp(
+                float(arrival),
+                tz=timezone.utc
+            )
+            if arrival is not None
+            else None
+        )
+
+    if (
+        arrived_at is not None
+        and event_time > arrived_at
+        + timedelta(seconds=MAX_FUTURE_SKEW_SECONDS)
+    ):
+        raise BadRecord(
+            f"event_time {event_time.isoformat()} is more than "
+            f"{MAX_FUTURE_SKEW_SECONDS}s after the record arrived"
+        )
 
     payload["_event_dt"] = event_time
     return payload

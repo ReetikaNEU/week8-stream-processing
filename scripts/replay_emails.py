@@ -22,6 +22,8 @@ def load_messages(path):
                 if line.strip()
             ]
     elif path.suffix.lower() == ".csv":
+        csv.field_size_limit(2**31 - 1)
+
         with path.open(encoding="utf-8-sig", newline="") as file:
             records = list(csv.DictReader(file))
     else:
@@ -61,7 +63,7 @@ def load_messages(path):
             field
             for field in (
                 "message_id", "sender", "recipient",
-                "subject", "date",
+                "date",
             )
             if not email[field]
         ]
@@ -70,6 +72,8 @@ def load_messages(path):
             raise ValueError(
                 f"Row {number} missing: {', '.join(missing)}"
             )
+        if fields.get("received_at"):
+            email["_received_at"] = fields["received_at"]
 
         normalized.append(email)
 
@@ -77,10 +81,21 @@ def load_messages(path):
 
 
 def send_email(endpoint, email, context):
+    headers = {"Content-Type": "application/json"}
+
+    if email.get("_received_at"):
+        headers["X-Received-At"] = email["_received_at"]
+
+    payload = {
+        key: value
+        for key, value in email.items()
+        if not key.startswith("_")
+    }
+
     request = Request(
         endpoint,
-        data=json.dumps(email).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
         method="POST",
     )
 

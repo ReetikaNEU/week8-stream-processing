@@ -43,6 +43,8 @@ from aws_cdk import (
     aws_sqs as sqs,
     aws_s3 as s3,
     aws_apigateway as apigw,
+    aws_cognito as cognito,
+    aws_iam as iam,
     aws_cloudwatch as cw,
     aws_cloudwatch_actions as cw_actions,
     aws_sns as sns,
@@ -183,6 +185,7 @@ class StreamProcessingStack(cdk.Stack):
                 type=dynamodb.AttributeType.STRING,
             ),
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            stream=dynamodb.StreamViewType.NEW_AND_OLD_IMAGES,
             removal_policy=cdk.RemovalPolicy.DESTROY,
         )
 
@@ -311,6 +314,119 @@ class StreamProcessingStack(cdk.Stack):
         mailbox_table.grant_read_data(reader_fn)
         email_body_bucket.grant_read(reader_fn)
 
+        # Week 9: Allow EmailReader to perform ranked email search.
+        reader_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["es:ESHttpPost"],
+                resources=[
+                    self.format_arn(
+                        service="es",
+                        resource="domain",
+                        resource_name="week9-search/week9-mailbox-emails/_search",
+                        arn_format=cdk.ArnFormat.SLASH_RESOURCE_NAME,
+                    )
+                ],
+            )
+        )
+
+        # Week 9: Search configuration for EmailReader only.
+        search_url = cdk.CfnParameter(
+            self, "Week9OpenSearchUrl",
+            type="String",
+            description="HTTPS endpoint of the Week 9 OpenSearch domain",
+            allowed_pattern=r"^https://[A-Za-z0-9.-]+$",
+        )
+
+        reader_fn.add_environment(
+            "OPENSEARCH_URL", search_url.value_as_string
+        )
+        reader_fn.add_environment(
+            "OPENSEARCH_EMAIL_INDEX", "week9-mailbox-emails"
+        )
+        reader_fn.add_environment(
+            "ENABLE_OPENSEARCH_SEARCH", "false"
+        )
+
+        # -- Week 9: DynamoDB-to-OpenSearch indexer -------------------
+        email_indexer_fn = lambda_.Function(
+            self, "EmailIndexer",
+            function_name="week9-email-indexer",
+            runtime=lambda_.Runtime.PYTHON_3_12,
+            handler="handler.lambda_handler",
+            code=lambda_.Code.from_asset("../lambdas/email_indexer"),
+            timeout=cdk.Duration.seconds(30),
+            memory_size=256,
+            logging_format=lambda_.LoggingFormat.JSON,
+            environment={
+                "EMAIL_BODY_BUCKET": email_body_bucket.bucket_name,
+                "OPENSEARCH_URL": search_url.value_as_string,
+                "OPENSEARCH_EMAIL_INDEX": "week9-mailbox-emails",
+            },
+            log_retention=logs.RetentionDays.ONE_WEEK,
+        )
+
+        email_body_bucket.grant_read(email_indexer_fn)
+
+        # Week 9: Indexer can only write/delete email documents.
+        email_indexer_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=[
+                    "es:ESHttpPut",
+                    "es:ESHttpDelete",
+                ],
+                resources=[
+                    self.format_arn(
+                        service="es",
+                        resource="domain",
+                        resource_name=(
+                            "week9-search/"
+                            "week9-mailbox-emails/_doc/*"
+                        ),
+                        arn_format=cdk.ArnFormat.SLASH_RESOURCE_NAME,
+                    )
+                ],
+            )
+        )
+
+        # Failed stream batches are sent here for investigation.
+        email_indexer_dlq = sqs.Queue(
+            self, "EmailIndexerFailureQueue",
+            queue_name="week9-email-indexer-failures",
+            retention_period=cdk.Duration.days(14),
+            removal_policy=cdk.RemovalPolicy.DESTROY,
+        )
+
+        email_indexer_fn.add_event_source(
+            lambda_events.DynamoEventSource(
+                mailbox_table,
+                starting_position=lambda_.StartingPosition.TRIM_HORIZON,
+                batch_size=5,
+                parallelization_factor=1,
+                bisect_batch_on_error=True,
+                retry_attempts=3,
+                on_failure=lambda_events.SqsDlq(email_indexer_dlq),
+            )
+        )
+
+
+        # -- Week 9: Email user authentication --------------------------
+        email_user_pool = cognito.UserPool(
+            self, "EmailUserPool",
+            self_sign_up_enabled=True,
+            sign_in_aliases=cognito.SignInAliases(email=True),
+            auto_verify=cognito.AutoVerifiedAttrs(email=True),
+            removal_policy=cdk.RemovalPolicy.DESTROY,
+        )
+
+        email_user_pool.add_client(
+            "EmailWebClient",
+            generate_secret=False,
+            auth_flows=cognito.AuthFlow(
+                user_srp=True,
+                user_password=True,
+            ),
+        )
+
         # -- API Gateway ----------------------------------------------------
         api = apigw.RestApi(
             self, "EventsApi",
@@ -335,6 +451,12 @@ class StreamProcessingStack(cdk.Stack):
             apigw.LambdaIntegration(producer_fn, proxy=True),
         )
 
+        # -- Week 9: Cognito authorizer for mailbox reads -------------
+        email_authorizer = apigw.CognitoUserPoolsAuthorizer(
+            self, "EmailAuthorizer",
+            cognito_user_pools=[email_user_pool],
+        )
+
         # -- Email mailbox read API -------------------------------------
 
         mailboxes_resource = api.root.add_resource("mailboxes")
@@ -350,6 +472,8 @@ class StreamProcessingStack(cdk.Stack):
         messages_resource.add_method(
             "GET",
             apigw.LambdaIntegration(reader_fn, proxy=True),
+            authorizer=email_authorizer,
+            authorization_type=apigw.AuthorizationType.COGNITO,
         )
 
         message_resource = messages_resource.add_resource(
@@ -359,6 +483,8 @@ class StreamProcessingStack(cdk.Stack):
         message_resource.add_method(
             "GET",
             apigw.LambdaIntegration(reader_fn, proxy=True),
+            authorizer=email_authorizer,
+            authorization_type=apigw.AuthorizationType.COGNITO,
         )
 
         health_resource = api.root.add_resource("health")

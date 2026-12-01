@@ -35,6 +35,14 @@ class EmailReaderApiTests(unittest.TestCase):
                 "recipient": "BOB@example.com"
             },
             "queryStringParameters": None,
+            "requestContext": {
+                "authorizer": {
+                    "claims": {
+                        "email": "bob@example.com",
+                        "email_verified": True,
+                    }
+                }
+            },
         }
 
     def invoke(self, event=None):

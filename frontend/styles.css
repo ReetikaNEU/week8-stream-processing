@@ -1,0 +1,247 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  color: #172033;
+  background: #f4f6fb;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+button, input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible, input:focus-visible {
+  outline: 3px solid #a5b4fc;
+  outline-offset: 2px;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr) 285px;
+  min-height: 100vh;
+}
+
+/* Left navigation */
+.sidebar {
+  background: #172554;
+  color: white;
+  padding: 30px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sidebar h1 {
+  font-size: 25px;
+  margin: 0;
+  letter-spacing: -0.7px;
+}
+
+.sidebar > p {
+  margin: 0 0 30px;
+  color: #c7d2fe;
+  font-size: 13px;
+}
+
+.sidebar nav {
+  display: grid;
+  gap: 8px;
+}
+
+.sidebar nav button {
+  background: transparent;
+  color: #e0e7ff;
+  border: 0;
+  border-radius: 10px;
+  text-align: left;
+  padding: 13px 15px;
+}
+
+.sidebar nav button:hover,
+.sidebar nav button.active {
+  background: #3730a3;
+  color: #fff;
+}
+
+.account {
+  margin-top: auto;
+  display: grid;
+  gap: 12px;
+  padding-top: 25px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.account button,
+.search-row button {
+  border: 0;
+  background: #4f46e5;
+  color: white;
+  padding: 12px 18px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.account button:hover,
+.search-row button:hover {
+  background: #4338ca;
+}
+
+/* Main workspace */
+.main-content {
+  padding: 36px;
+  min-width: 0;
+}
+
+.topbar h2 {
+  font-size: 29px;
+  margin: 0 0 6px;
+  letter-spacing: -0.8px;
+}
+
+.topbar p,
+.recommendations > p {
+  color: #64748b;
+  font-size: 14px;
+  margin: 0;
+}
+
+#search-form {
+  margin: 30px 0 18px;
+}
+
+#search-form label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.search-row {
+  display: flex;
+  gap: 10px;
+}
+
+.search-row input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #dbe1ed;
+  border-radius: 10px;
+  padding: 13px 15px;
+  background: white;
+}
+
+#status {
+  font-size: 13px;
+  color: #64748b;
+  min-height: 20px;
+}
+
+.mail-section,
+.viewer-section {
+  background: white;
+  border: 1px solid #e4e8f0;
+  border-radius: 16px;
+  margin-top: 22px;
+  padding: 22px;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.03);
+}
+
+.mail-section h3,
+.viewer-section h3,
+.recommendations h3 {
+  margin: 0 0 18px;
+  font-size: 17px;
+}
+
+#email-list,
+#email-viewer {
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.email-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: white;
+  border: 0;
+  border-bottom: 1px solid #eef1f6;
+  padding: 15px 8px;
+  color: #172033;
+}
+
+.email-item:hover {
+  background: #f5f6ff;
+}
+
+/* Recommendations */
+.recommendations {
+  background: #fff;
+  border-left: 1px solid #e4e8f0;
+  padding: 36px 22px;
+}
+
+#recommendation-list {
+  margin-top: 25px;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.recommendation-item {
+  padding: 15px;
+  margin-bottom: 10px;
+  border: 1px solid #e4e8f0;
+  border-radius: 12px;
+  background: #f8faff;
+}
+
+/* Responsive layout */
+@media (max-width: 1050px) {
+  .app {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+
+  .recommendations {
+    grid-column: 2;
+    border-left: 0;
+    border-top: 1px solid #e4e8f0;
+  }
+}
+
+@media (max-width: 650px) {
+  .app {
+    display: block;
+  }
+
+  .sidebar {
+    padding: 20px;
+  }
+
+  .sidebar nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .main-content,
+  .recommendations {
+    padding: 22px 16px;
+  }
+
+  .search-row {
+    flex-direction: column;
+  }
+}

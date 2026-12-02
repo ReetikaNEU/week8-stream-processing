@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MailFlow | Smart Email</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+
+    <aside class="sidebar">
+      <h1>✉ MailFlow</h1>
+      <p>Intelligent Email</p>
+
+      <nav aria-label="Mailbox folders">
+        <button type="button" data-folder="INBOX">Inbox</button>
+        <button type="button" data-folder="INVOICE">Invoices</button>
+        <button type="button" data-folder="MEETING">Meetings</button>
+        <button type="button" data-folder="NEWSLETTER">Newsletters</button>
+        <button type="button" data-folder="LATE">Late Mail</button>
+      </nav>
+
+      <div class="account">
+        <span id="account-email">Not signed in</span>
+        <button type="button" id="login-btn">Sign in</button>
+        <button type="button" id="logout-btn" hidden>Sign out</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2>My Inbox</h2>
+          <p>Search, organize, and discover emails.</p>
+        </div>
+      </header>
+
+      <form id="search-form" role="search">
+        <label for="search-input">Search your emails</label>
+        <div class="search-row">
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Search invoices, meetings, newsletters..."
+          >
+          <button type="submit">Search</button>
+        </div>
+      </form>
+
+      <p id="status" role="status" aria-live="polite">
+        Sign in to view your mailbox.
+      </p>
+
+      <section class="mail-section">
+        <h3>Messages</h3>
+        <div id="email-list">
+          <p>No messages loaded yet.</p>
+        </div>
+      </section>
+
+      <section class="viewer-section">
+        <h3>Email Viewer</h3>
+        <article id="email-viewer">
+          <p>Select an email to read it.</p>
+        </article>
+      </section>
+    </main>
+
+    <aside class="recommendations">
+      <h3>Recommended for You</h3>
+      <p>Discover newsletters based on your interests.</p>
+      <div id="recommendation-list">
+        <p>Recommendations will appear here.</p>
+      </div>
+    </aside>
+
+  </div>
+</body>
+</html>
